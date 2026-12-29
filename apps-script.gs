@@ -11,12 +11,15 @@
  * T Customer Type | U considerFrameURL
  * (B holds a purchaser's Transaction ID — entered on the TOP screen's
  * numeric-only field as digits, prefixed client-side with "#" (e.g.
- * "#1234") before being sent as data.memberNo — or, if left blank there, it
- * reappears as a "+ Add Transaction ID" prompt on the thank-you screen
+ * "#12345") before being sent as data.memberNo — or, if left blank there,
+ * it reappears as a "+ Add Transaction ID" prompt on the thank-you screen
  * (same pattern as "+ Add Frame Name(s)"; see handleAddMemberNo() below,
- * which finds the row the same way handleAddFrames() does). A prospect's
- * row reuses column B instead for its auto-generated Confirm Token — see
- * below. J (Staff Notes) is
+ * which finds the row the same way handleAddFrames() does). Right after
+ * it's written, linkSmaregiId_() turns a "#" + exactly 5 digits value into
+ * a clickable link to that transaction's Smaregi detail page, while still
+ * showing "#12345" as the cell's text — anything not in that shape is left
+ * as plain text. A prospect's row reuses column B instead for its
+ * auto-generated Confirm Token — see below. J (Staff Notes) is
  * auto-filled with the purchaser's optional Gender when given, otherwise
  * left blank for staff to use as an actual note. K (Purchased (Lenses),
  * no longer tracked — the header label is stale) is auto-filled with the
@@ -281,6 +284,9 @@ function doPost(e) {
   // other viewer/collaborator, not just the person who applied it.)
   var newRow = sheet.getLastRow() + 1;
   sheet.getRange(newRow, 1, 1, rowValues.length).setValues([rowValues]);
+  if (!isProspect && data.memberNo) {
+    linkSmaregiId_(sheet, newRow);
+  }
   if (timestampValue) {
     // setNumberFormat(), unlike setValues(), IS blocked by Sheets with
     // "This action is not allowed on a filtered range" while a regular
@@ -436,10 +442,33 @@ function handleAddMemberNo(params) {
     var rowEmail = String(values[i][3] || '').trim().toLowerCase();
     if (rowEmail === targetEmail && rowTs.slice(0, 19) === targetTs) {
       sheet.getRange(i + 2, 2).setValue(memberNo); // col B = ID
+      linkSmaregiId_(sheet, i + 2);
       return { ok: true };
     }
   }
   return { ok: false, error: 'not found' };
+}
+
+/**
+ * Turns a purchaser's Transaction ID in column B into a clickable link to
+ * its Smaregi transaction detail page, e.g. "#12345" -> a link to
+ * https://www1.smaregi.jp/control/transaction/detail.html?transactionHeadId=12345
+ * while still displaying "#12345" as the cell text. Only recognizes the
+ * "#" + exactly 5 digits shape the Transaction ID field produces; anything
+ * else (blank, a prospect's confirm token, a manually-typed value in a
+ * different shape) is left as plain text. Called right after column B is
+ * written, from both doPost() and handleAddMemberNo().
+ */
+function linkSmaregiId_(sheet, row) {
+  var cell = sheet.getRange(row, 2); // 2 = column B
+  var text = cell.getDisplayValue().trim();
+  var match = text.match(/^#(\d{5})$/);
+  if (!match || cell.getFormula()) return;
+
+  var url = 'https://www1.smaregi.jp/control/transaction/detail.html?transactionHeadId=' + match[1];
+  cell.setRichTextValue(
+    SpreadsheetApp.newRichTextValue().setText(text).setLinkUrl(url).build()
+  );
 }
 
 function handleAdminRequest(params) {
